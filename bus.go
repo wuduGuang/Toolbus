@@ -26,10 +26,18 @@ type Bus struct {
 
 // listedParam 是 工具清单tools/list 里的一个工具参数。
 type listedParam struct {
-	Name     string   `json:"name"`
-	Type     string   `json:"type"`
-	Required bool     `json:"required"`
-	Enum     []string `json:"enum,omitempty"`
+	Name      string   `json:"name"`
+	Type      string   `json:"type"`
+	Message   string   `json:"message,omitempty"`
+	Required  bool     `json:"required"`
+	Enum      []string `json:"enum,omitempty"`
+	Min       *float64 `json:"min,omitempty"`
+	Max       *float64 `json:"max,omitempty"`
+	NonEmpty  bool     `json:"nonEmpty,omitempty"`
+	ItemsType string   `json:"itemsType,omitempty"`
+	ItemsEnum []string `json:"itemsEnum,omitempty"`
+	MinItems  *int     `json:"minItems,omitempty"`
+	MaxItems  *int     `json:"maxItems,omitempty"`
 }
 
 // listedTool 是 工具清单tools/list 里的一个工具。
@@ -177,7 +185,9 @@ func (b *Bus) List() []listedTool {
 		params := make([]listedParam, 0, len(item.schema.Fields))
 		for _, field := range item.schema.Fields {
 			params = append(params, listedParam{
-				Name: field.Name, Type: field.Type, Required: field.Required, Enum: field.Enum,
+				Name: field.Name, Type: field.Type, Message: field.Message, Required: field.Required, Enum: field.Enum,
+				Min: field.Min, Max: field.Max, NonEmpty: field.NonEmpty,
+				ItemsType: field.ItemsType, ItemsEnum: field.ItemsEnum, MinItems: field.MinItems, MaxItems: field.MaxItems,
 			})
 		}
 		out = append(out, listedTool{

@@ -1,4 +1,4 @@
-# ToolBus  基于 Go 开发的 Agent 工具处理中间件 ver1.0
+# ToolBus  基于 Go 开发的 Agent 工具处理中间件
 
 **ToolBus 是一个基于 Go 开发的 Agent 工具处理中间件，适用于需要将本机 HTTP 服务封装为 Agent 可调用工具的场景，支持同进程集成与跨进程调用。它提供统一的工具注册、参数校验、HTTP 请求转发和记录账本能力，使 Agent 能够通过工具名称调用本机业务服务，而无需直接关心底层 HTTP 接口。**
 
@@ -64,12 +64,16 @@
 每个参数可以定义以下字段：
 |字段	|  约束与说明  |
  `name `	| 参数名称，支持点分层命名，例如 ground.color，最多 4 层 | 
- `type `	| 参数类型，仅支持 string、number、integer | 
+ `type `	| 参数类型，支持 string、number、integer、float、array | 
+ `message `	| 参数说明，包括概述和示例。出现在工具清单里，不代替校验错误 | 
  `required `| 	是否必填 | 
  `enum `	| 枚举约束，仅支持 string 类型 | 
- `min / max `| 	数值范围约束，仅支持 number、integer 类型 | 
+ `min / max `| 	数值范围约束，仅支持 number、integer、float | 
  `nonEmpty `| 	非空字符串约束，仅支持 string 类型 | 
- `message  ` |	自定义校验失败提示 | 
+ `itemsType `	| 数组元素类型，仅 array。支持 string、number、integer、float | 
+ `itemsEnum `	| 数组元素枚举，仅 itemsType 为 string | 
+ `minItems / maxItems `	| 数组元素个数，仅 array。不填表示不限，0 表示允许空数组 | 
+ `errorMessage  ` |	选填。写了，这项任何校验失败都返回这一句 | 
 
 
 
@@ -305,12 +309,16 @@ A Unity manifest can be `unity.json`:
 | Field | Rule |
 | --- | --- |
 | `name` | Parameter name. Dots walk into nested objects, for example `ground.color`, at most 4 levels |
-| `type` | Only `string`, `number`, or `integer` |
+| `type` | `string`, `number`, `integer`, `float`, or `array` |
+| `message` | What the parameter is, with an example. Listed with the tool. It does not replace a check error |
 | `required` | Whether the caller must supply it |
 | `enum` | Allowed values. Only for `string` |
-| `min` / `max` | Numeric bounds. Only for `number` and `integer` |
+| `min` / `max` | Numeric bounds. Only for `number`, `integer`, and `float` |
 | `nonEmpty` | Reject a blank string. Only for `string` |
-| `message` | Custom text used when this check fails |
+| `itemsType` | Element type of an array. Only for `array`: `string`, `number`, `integer`, or `float` |
+| `itemsEnum` | Allowed element values. Only when `itemsType` is `string` |
+| `minItems` / `maxItems` | How many elements an array may have. Only for `array`. Omitted means no bound. `0` allows an empty array |
+| `errorMessage` | Optional. When set, every failed check of this parameter returns this sentence |
 
 #### HTTP bridge
 

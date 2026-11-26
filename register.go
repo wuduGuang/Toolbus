@@ -13,14 +13,20 @@ import (
 
 // ManifestParam 是说明书里的一个参数，对应 SchemaSpec。
 type ManifestParam struct {
-	Name     string   `json:"name"`
-	Type     string   `json:"type"`
-	Required bool     `json:"required"`
-	Enum     []string `json:"enum"`
-	Min      *float64 `json:"min,omitempty"`
-	Max      *float64 `json:"max,omitempty"`
-	NonEmpty bool     `json:"nonEmpty,omitempty"`
-	Message  string   `json:"message,omitempty"`
+	Name         string   `json:"name"`
+	Type         string   `json:"type"`
+	Required     bool     `json:"required"`
+	Enum         []string `json:"enum"`
+	Min          *float64 `json:"min,omitempty"`
+	Max          *float64 `json:"max,omitempty"`
+	NonEmpty     bool     `json:"nonEmpty,omitempty"`
+	Message      string   `json:"message,omitempty"`
+	ErrorMessage string   `json:"errorMessage,omitempty"`
+
+	ItemsType string   `json:"itemsType,omitempty"`
+	ItemsEnum []string `json:"itemsEnum,omitempty"`
+	MinItems  *int     `json:"minItems,omitempty"`
+	MaxItems  *int     `json:"maxItems,omitempty"`
 }
 
 // manifestEntry 是 JSON 解出来的原始项。ReadOnly 用指针，区分没写和写了 false。
@@ -163,29 +169,71 @@ func schemaFromParams(toolName string, params []ManifestParam) (Schema, error) {
 		seen[name] = true
 		field := SchemaSpec{
 			Name: name, Type: param.Type, Required: param.Required, Enum: param.Enum,
-			Min: param.Min, Max: param.Max, NonEmpty: param.NonEmpty, Message: param.Message,
+			Min: param.Min, Max: param.Max, NonEmpty: param.NonEmpty,
+			Message: param.Message, ErrorMessage: param.ErrorMessage,
+			ItemsType: param.ItemsType, ItemsEnum: param.ItemsEnum,
+			MinItems: param.MinItems, MaxItems: param.MaxItems,
 		}
-		switch param.Type {
-		case "string":
-			if param.Min != nil || param.Max != nil {
-				return Schema{}, fmt.Errorf("工具 %s 的参数 %s 不能设置 min 或 max", toolName, name)
-			}
-		case "number", "integer":
-			if len(param.Enum) > 0 {
-				return Schema{}, fmt.Errorf("工具 %s 的参数 %s 不能使用 enum", toolName, name)
-			}
-			if param.NonEmpty {
-				return Schema{}, fmt.Errorf("工具 %s 的参数 %s 不能设置 nonEmpty", toolName, name)
-			}
-		default:
-			return Schema{}, fmt.Errorf("工具 %s 的参数 %s 的 type 只能是 string、number 或 integer", toolName, name)
-		}
-		if param.Min != nil && param.Max != nil && *param.Min > *param.Max {
-			return Schema{}, fmt.Errorf("工具 %s 的参数 %s 的 min 不能大于 max", toolName, name)
+		if err := field.validateForRegister(); err != nil {
+			return Schema{}, fmt.Errorf("工具 %s 的%s", toolName, err)
 		}
 		schema.Fields = append(schema.Fields, field)
 	}
 	return schema, nil
+}
+
+// validateForRegister 在工具注册时检查说明书。不在每次调用时执行。
+func (f SchemaSpec) validateForRegister() error {
+	switch f.Type {
+	case "string", "number", "integer", "float", "array":
+	default:
+		return fmt.Errorf("参数 %s 的 type 只能是 string、number、integer、float 或 array", f.Name)
+	}
+	if f.Type != "array" && f.hasArrayConstraint() {
+		return fmt.Errorf("参数 %s 不能设置数组约束", f.Name)
+	}
+	switch f.Type {
+	case "string":
+		if f.Min != nil || f.Max != nil {
+			return fmt.Errorf("参数 %s 不能设置 min 或 max", f.Name)
+		}
+	case "number", "integer", "float":
+		if len(f.Enum) > 0 {
+			return fmt.Errorf("参数 %s 不能使用 enum", f.Name)
+		}
+		if f.NonEmpty {
+			return fmt.Errorf("参数 %s 不能设置 nonEmpty", f.Name)
+		}
+	case "array":
+		if len(f.Enum) > 0 || f.NonEmpty || f.Min != nil || f.Max != nil {
+			return fmt.Errorf("参数 %s 不能设置 enum、nonEmpty、min 或 max", f.Name)
+		}
+		switch f.ItemsType {
+		case "", "string", "number", "integer", "float":
+		default:
+			return fmt.Errorf("参数 %s 的 itemsType 只能是 string、number、integer 或 float", f.Name)
+		}
+		if len(f.ItemsEnum) > 0 && f.ItemsType != "string" {
+			return fmt.Errorf("参数 %s 的 itemsEnum 只能用于字符串元素", f.Name)
+		}
+		if f.MinItems != nil && *f.MinItems < 0 {
+			return fmt.Errorf("参数 %s 的 minItems 不能小于 0", f.Name)
+		}
+		if f.MaxItems != nil && *f.MaxItems < 0 {
+			return fmt.Errorf("参数 %s 的 maxItems 不能小于 0", f.Name)
+		}
+		if f.MinItems != nil && f.MaxItems != nil && *f.MinItems > *f.MaxItems {
+			return fmt.Errorf("参数 %s 的 minItems 不能大于 maxItems", f.Name)
+		}
+	}
+	if f.Min != nil && f.Max != nil && *f.Min > *f.Max {
+		return fmt.Errorf("参数 %s 的 min 不能大于 max", f.Name)
+	}
+	return nil
+}
+
+func (f SchemaSpec) hasArrayConstraint() bool {
+	return f.ItemsType != "" || len(f.ItemsEnum) > 0 || f.MinItems != nil || f.MaxItems != nil
 }
 
 // prepareEntry 检查工具是否符合规范
